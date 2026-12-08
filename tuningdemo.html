@@ -1,0 +1,187 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<title>Stimmungen/Tonsysteme Präsentation</title>
+<style>
+  :root { color-scheme: dark; }
+  body { background: grey; color: white; font-family: sans-serif; 
+    max-width: 900px;
+    margin: 40px auto;
+    padding: 0 24px;  }
+    canvas, input[type=range] { max-width: 100%; }
+    canvas { height: auto; }
+  .wide { padding-inline: 16px; }
+
+</style>
+</head>
+<body>
+<h1>Stimmung/Tonsysteme Demonstration</h1>
+<details open>
+	<summary>Wortschatz</summary>
+  <ul>
+	  <li><i>die Stimmung</i>: die Norm der Tonhöhe eines Instrumentes</li>
+	  <li><i>die Schwebung</i>: ein periodischer Effekt der Superposition von zwei Wellen</li>
+  </ul>
+</details>
+<details closed>
+  <summary>Einstellungen</summary>
+<p>
+  <button id="play" class="wide">⏯</button>
+</p>
+
+<p>Stimmung:
+  <label><input type="radio" name="sys" value="off"> keine</label>
+  <label><input type="radio" name="sys" value="just" checked> reine</label>
+  <label><input type="radio" name="sys" value="equal"> gleichstufige</label>
+</p>
+<p>Ton A: <input type="range" id="toneA" min="0" max="2400" step="0.1" value="0" style="width:500px"> <span id="aOut"></span></p>
+<p>Ton B: <input type="range" id="toneB" min="0" max="2400" step="0.1" value="0" style="width:500px"> <span id="bOut"></span></p>
+<p>Verstimmung: <input type="range" id="detune" min="-50" max="50" step="0.1" value="0"> <span id="detuneOut"></span>
+  <button id="detuneZero">Zero</button></p>
+</details>
+<details closed>
+  <summary>Schwebungen</summary>
+<canvas id="beats" width="800" height="200" style="background:black"></canvas><br>
+</details>
+<details closed>
+<summary>Oszilloskop</summary>
+<canvas id="scope" width="300" height="300" style="background:black"></canvas>
+</details>
+
+<script>
+const A4 = 440;
+const BOTTOM = A4 / 2;
+const NAMES = ["A", "B", "H", "C", "Cis", "D", "Es", "E", "F", "Fis", "G", "Gis"];
+const ratioToCents = r => 1200 * Math.log2(r);
+
+const SYSTEMS = {
+  equal: [0,100,200,300,400,500,600,700,800,900,1000,1100],
+  just:  [1, 16/15, 9/8, 6/5, 5/4, 4/3, 45/32, 3/2, 8/5, 5/3, 9/5, 15/8].map(ratioToCents),
+};
+
+function snapToScale(cents, sys) {
+  let best = null;
+  for (let step = 0; step <= 24; step++) {
+    const c = 1200 * Math.floor(step / 12) + SYSTEMS[sys][step % 12];
+    if (!best || Math.abs(cents - c) < Math.abs(cents - best.c)) best = { c, step };
+  }
+  return best;
+}
+
+const noteName = step => NAMES[step % 12] + (3 + Math.floor((step + 9) / 12));
+
+const $ = id => document.getElementById(id);
+let fA = 220, fB = 330;
+let lastA = null, lastB = null;
+
+function readTone(id, sys) {
+  let cents = Number($(id).value), label = "";
+  if (sys !== "off") {
+    const s = snapToScale(cents, sys);
+    cents = s.c;
+    $(id).value = cents;
+    label = noteName(s.step);
+  }
+  return { cents, label };
+}
+
+function update() {
+  const sys = document.querySelector("input[name=sys]:checked").value;
+  const a = readTone("toneA", sys), b = readTone("toneB", sys);
+  const detune = Number($("detune").value);
+  fA = BOTTOM * 2 ** (a.cents / 1200);
+  fB = BOTTOM * 2 ** ((b.cents + detune) / 1200);
+  if (a.cents !== lastA || b.cents !== lastB) {
+    phaseA = 0;
+    phaseB = Math.PI / 2;
+    lastA = a.cents; lastB = b.cents;
+  }
+  $("aOut").textContent = fA.toFixed(2) + " Hz " + a.label;
+  $("bOut").textContent = fB.toFixed(2) + " Hz " + b.label;
+  $("detuneOut").textContent = detune.toFixed(1) + " cents";
+  setFrequencies();
+}
+
+document.querySelectorAll("input").forEach(el => el.addEventListener("input", update));
+
+let ctx = null, osc1, osc2, master;
+
+function startAudio() {
+  ctx = new AudioContext();
+  master = ctx.createGain();
+  master.gain.value = 0.15;
+  master.connect(ctx.destination);
+  osc1 = ctx.createOscillator();
+  osc2 = ctx.createOscillator();
+  osc1.connect(master);
+  osc2.connect(master);
+  osc1.type = osc2.type = "sawtooth";
+  osc1.frequency.value = fA;
+  osc2.frequency.value = fB;
+  osc1.start();
+  osc2.start();
+}
+function stopAudio() { ctx.close(); ctx = null; }
+function setFrequencies() {
+  if (!ctx) return;
+  osc1.frequency.setTargetAtTime(fA, ctx.currentTime, 0.01);
+  osc2.frequency.setTargetAtTime(fB, ctx.currentTime, 0.01);
+}
+$("play").onclick = () => (ctx ? stopAudio() : startAudio());
+
+$("detuneZero").onclick = () => {
+  $("detune").value = 0;
+  update();
+};
+
+function drawBeats() {
+  const c = $("beats"), g = c.getContext("2d");
+  const W = c.width, H = c.height, seconds = Number(0.5);
+  const wave = x => Math.sin(2 * Math.PI * x);
+  g.clearRect(0, 0, W, H);
+  g.strokeStyle = "lime";
+  g.beginPath();
+  const N = W * 20;
+  const cyclesA = phaseA / (2 * Math.PI), cyclesB = phaseB / (2 * Math.PI);
+  for (let i = 0; i <= N; i++) {
+    const t = (i / N - 1) * seconds;
+    const y = (wave(cyclesA + fA * t) + wave(cyclesB + fB * t)) / 2;
+    const px = (i / N) * W, py = H / 2 - y * (H / 2 - 5);
+    if (i === 0) g.moveTo(px, py); else g.lineTo(px, py);
+  }
+  g.stroke();
+}
+const FADE = 0.05;
+let lastMs = null;
+let phaseA = 0, phaseB = Math.PI / 2;
+
+function drawScope(ms) {
+  const c = $("scope"), g = c.getContext("2d");
+  const R = c.width / 2 - 10, cx = c.width / 2, cy = c.height / 2;
+  const dt = lastMs === null ? 0 : Math.min(0.1, (ms - lastMs) / 1000);
+  lastMs = ms;
+  g.fillStyle = `rgba(0,0,0, ${1 - Math.exp(-dt / FADE)})`;
+  g.fillRect(0, 0, c.width, c.height);
+  const span = dt;
+  const n = Math.max(2, Math.ceil(span * Math.max(fA, fB) * 60));
+  g.strokeStyle = "lime";
+  g.beginPath();
+  for (let i = 0; i <= n; i++) {
+    const t = (span * i) / n;
+    const x = cx + R * Math.sin(phaseA + 2 * Math.PI * fA * t);
+    const y = cy - R * Math.sin(phaseB + 2 * Math.PI * fB * t);
+    if (i === 0) g.moveTo(x, y); else g.lineTo(x, y);
+  }
+  g.stroke();
+
+  phaseA = (phaseA + 2 * Math.PI * fA * span) % (2 * Math.PI);
+  phaseB = (phaseB + 2 * Math.PI * fB * span) % (2 * Math.PI);
+  drawBeats();
+  requestAnimationFrame(drawScope);
+}
+update();
+requestAnimationFrame(drawScope);
+</script>
+</body>
+</html>
