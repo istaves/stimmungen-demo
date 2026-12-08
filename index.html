@@ -2,7 +2,7 @@
 <html>
 <head>
 <meta charset="utf-8">
-<title>Stimmungen/Tonsysteme Präsentation</title>
+<title>Stimmungssysteme Demonstration</title>
 <style>
   :root { color-scheme: dark; }
   body { background: grey; color: white; font-family: sans-serif; 
@@ -16,12 +16,14 @@
 </style>
 </head>
 <body>
-<h1>Stimmung/Tonsysteme Demonstration</h1>
+<h1>Stimmungssysteme Demonstration</h1>
 <details open>
 	<summary>Wortschatz</summary>
   <ul>
-	  <li><i>die Stimmung</i>: die Norm der Tonhöhe eines Instrumentes</li>
-	  <li><i>die Schwebung</i>: ein periodischer Effekt der Superposition von zwei Wellen</li>
+	<li><i>die Stimmung</i>: die Einstellung der Tonhöhen eines Instruments</li>
+	<li><i>die Schwebung</i>: ein periodischer Effekt der Superposition von zwei Wellen mit leicht unterschiedlicher Frequenz</li>
+	<li><i>die Quarte/die Quinte/die Oktave</i>: Intervalle, die 4, 5 bzw. 8 Stufen der Tonleiter umspannen</li>
+	  <li><i>das Verhältnis</i>: eine Beziehung, bei der zwei Größen miteinander verglichen werden</li>
   </ul>
 </details>
 <details closed>
@@ -38,7 +40,7 @@
 <p>Ton A: <input type="range" id="toneA" min="0" max="2400" step="0.1" value="0" style="width:500px"> <span id="aOut"></span></p>
 <p>Ton B: <input type="range" id="toneB" min="0" max="2400" step="0.1" value="0" style="width:500px"> <span id="bOut"></span></p>
 <p>Verstimmung: <input type="range" id="detune" min="-50" max="50" step="0.1" value="0"> <span id="detuneOut"></span>
-  <button id="detuneZero">Zero</button></p>
+  <button id="detuneZero">Auf null setzen</button></p>
 </details>
 <details closed>
   <summary>Schwebungen</summary>
@@ -99,7 +101,7 @@ function update() {
   }
   $("aOut").textContent = fA.toFixed(2) + " Hz " + a.label;
   $("bOut").textContent = fB.toFixed(2) + " Hz " + b.label;
-  $("detuneOut").textContent = detune.toFixed(1) + " cents";
+  $("detuneOut").textContent = detune.toFixed(1) + " Cent";
   setFrequencies();
 }
 
